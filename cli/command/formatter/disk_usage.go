@@ -58,7 +58,7 @@ func NewDiskUsageFormat(source string, verbose bool) Format {
 ` + NewImageFormat(source, false, true) + `
 {{end -}}
 {{range .Containers}}type: Container
-` + NewContainerFormat(source, false, true) + `
+` + NewContainerFormat(source, false, true, false) + `
 {{end -}}
 {{range .Volumes}}type: Volume
 ` + NewVolumeFormat(source, false) + `

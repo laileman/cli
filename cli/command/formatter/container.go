@@ -40,13 +40,16 @@ func (p Platform) String() string {
 }
 
 // NewContainerFormat returns a Format for rendering using a Context
-func NewContainerFormat(source string, quiet bool, size bool) Format {
+func NewContainerFormat(source string, quiet bool, size bool, showIP bool) Format {
 	switch source {
 	case TableFormatKey, "": // table formatting is the default if none is set.
 		if quiet {
 			return DefaultQuietFormat
 		}
 		format := defaultContainerTableFormat
+		if showIP {
+			format = strings.Replace(format, "{{.Ports}}", "{{.IP}}\t{{.Ports}}", 1)
+		}
 		if size {
 			format += `\t{{.Size}}`
 		}
@@ -65,6 +68,9 @@ names: {{.Names}}
 labels: {{- pad .Labels 1 0}}
 ports: {{- pad .Ports 1 0}}
 `
+		if showIP {
+			format += `ip: {{.IP}}\n`
+		}
 		if size {
 			format += `size: {{.Size}}\n`
 		}
@@ -116,6 +122,7 @@ func NewContainerContext() *ContainerContext {
 		"State":        StateHeader,
 		"Status":       StatusHeader,
 		"Size":         SizeHeader,
+		"IP":           IPHeader,
 		"Labels":       LabelsHeader,
 		"Mounts":       mountsHeader,
 		"LocalVolumes": localVolumes,
@@ -253,6 +260,22 @@ func (c *ContainerContext) Platform() *Platform {
 // Both published and exposed ports are included.
 func (c *ContainerContext) Ports() string {
 	return DisplayablePorts(c.c.Ports)
+}
+
+// IP returns the container's IP address.
+func (c *ContainerContext) IP() string {
+	if c.c.NetworkSettings == nil {
+		return ""
+	}
+
+	ips := make([]string, 0, len(c.c.NetworkSettings.Networks))
+	for _, n := range c.c.NetworkSettings.Networks {
+		if n.IPAddress.IsValid() {
+			ips = append(ips, n.IPAddress.String())
+		}
+	}
+	sort.Strings(ips)
+	return strings.Join(ips, ",")
 }
 
 // State returns the container's current state (e.g. "running" or "paused").

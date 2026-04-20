@@ -21,6 +21,7 @@ const (
 	ImageHeader        = "IMAGE"
 	ErrorHeader        = "ERROR"
 	ContainerIDHeader  = "CONTAINER ID"
+	IPHeader           = "IP"
 )
 
 // SubContext defines what Context implementation should provide

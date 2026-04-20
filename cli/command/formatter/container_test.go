@@ -276,42 +276,42 @@ func TestContainerContextWrite(t *testing.T) {
 		},
 		// Table Format
 		{
-			context: Context{Format: NewContainerFormat("table", false, true)},
+			context: Context{Format: NewContainerFormat("table", false, true, false)},
 			expected: `CONTAINER ID   IMAGE     COMMAND   CREATED        STATUS    PORTS     NAMES        SIZE
 containerID1   ubuntu    ""        24 hours ago                       foobar_baz   0B
 containerID2   ubuntu    ""        24 hours ago                       foobar_bar   0B
 `,
 		},
 		{
-			context: Context{Format: NewContainerFormat("table", false, false)},
+			context: Context{Format: NewContainerFormat("table", false, false, false)},
 			expected: `CONTAINER ID   IMAGE     COMMAND   CREATED        STATUS    PORTS     NAMES
 containerID1   ubuntu    ""        24 hours ago                       foobar_baz
 containerID2   ubuntu    ""        24 hours ago                       foobar_bar
 `,
 		},
 		{
-			context:  Context{Format: NewContainerFormat("table {{.Image}}", false, false)},
+			context:  Context{Format: NewContainerFormat("table {{.Image}}", false, false, false)},
 			expected: "IMAGE\nubuntu\nubuntu\n",
 		},
 		{
-			context:  Context{Format: NewContainerFormat("table {{.Image}}", false, true)},
+			context:  Context{Format: NewContainerFormat("table {{.Image}}", false, true, false)},
 			expected: "IMAGE\nubuntu\nubuntu\n",
 		},
 		{
-			context:  Context{Format: NewContainerFormat("table {{.Image}}", true, false)},
+			context:  Context{Format: NewContainerFormat("table {{.Image}}", true, false, false)},
 			expected: "containerID1\ncontainerID2\n",
 		},
 		{
-			context:  Context{Format: NewContainerFormat("table", true, false)},
+			context:  Context{Format: NewContainerFormat("table", true, false, false)},
 			expected: "containerID1\ncontainerID2\n",
 		},
 		{
-			context:  Context{Format: NewContainerFormat("table {{.State}}", false, true)},
+			context:  Context{Format: NewContainerFormat("table {{.State}}", false, true, false)},
 			expected: "STATE\nrunning\nrunning\n",
 		},
 		// Raw Format
 		{
-			context: Context{Format: NewContainerFormat("raw", false, false)},
+			context: Context{Format: NewContainerFormat("raw", false, false, false)},
 			expected: fmt.Sprintf(`container_id: containerID1
 image: ubuntu
 command: ""
@@ -335,7 +335,7 @@ ports:
 `, expectedTime, expectedTime),
 		},
 		{
-			context: Context{Format: NewContainerFormat("raw", false, true)},
+			context: Context{Format: NewContainerFormat("raw", false, true, false)},
 			expected: fmt.Sprintf(`container_id: containerID1
 image: ubuntu
 command: ""
@@ -361,7 +361,7 @@ size: 0B
 `, expectedTime, expectedTime),
 		},
 		{
-			context:  Context{Format: NewContainerFormat("raw", true, false)},
+			context:  Context{Format: NewContainerFormat("raw", true, false, false)},
 			expected: "container_id: containerID1\ncontainer_id: containerID2\n",
 		},
 		// Custom Format
@@ -370,7 +370,7 @@ size: 0B
 			expected: "ubuntu\nubuntu\n",
 		},
 		{
-			context:  Context{Format: NewContainerFormat("{{.Image}}", false, true)},
+			context:  Context{Format: NewContainerFormat("{{.Image}}", false, true, false)},
 			expected: "ubuntu\nubuntu\n",
 		},
 		// Special headers for customized table format
@@ -378,13 +378,13 @@ size: 0B
 			context: Context{
 				Format: NewContainerFormat(
 					`table {{truncate .ID 5}}\t{{json .Image}} {{.RunningFor}}/{{title .Status}}/{{pad .Ports 2 2}}.{{upper .Names}} {{lower .Status}}`,
-					false, true,
+					false, true, false,
 				),
 			},
 			expected: string(golden.Get(t, "container-context-write-special-headers.golden")),
 		},
 		{
-			context:  Context{Format: NewContainerFormat(`table {{split .Image ":"}}`, false, false)},
+			context:  Context{Format: NewContainerFormat(`table {{split .Image ":"}}`, false, false, false)},
 			expected: "IMAGE\n[ubuntu]\n[ubuntu]\n",
 		},
 	}
@@ -426,12 +426,12 @@ func TestContainerContextWriteWithNoContainers(t *testing.T) {
 		},
 		{
 			context: Context{
-				Format: NewContainerFormat("{{.Image}}", false, true),
+				Format: NewContainerFormat("{{.Image}}", false, true, false),
 			},
 		},
 		{
 			context: Context{
-				Format: NewContainerFormat("table {{.Image}}", false, true),
+				Format: NewContainerFormat("table {{.Image}}", false, true, false),
 			},
 			expected: "IMAGE\n",
 		},
@@ -443,7 +443,7 @@ func TestContainerContextWriteWithNoContainers(t *testing.T) {
 		},
 		{
 			context: Context{
-				Format: NewContainerFormat("table {{.Image}}\t{{.Size}}", false, true),
+				Format: NewContainerFormat("table {{.Image}}\t{{.Size}}", false, true, false),
 			},
 			expected: "IMAGE     SIZE\n",
 		},
@@ -621,6 +621,7 @@ func TestContainerBackCompat(t *testing.T) {
 		{field: "Size", expected: "123B (virtual 12.3kB)"},
 		{field: "Labels", expected: "label1=value1,label2=value2"},
 		{field: "Mounts", expected: ""},
+		{field: "IP", expected: ""},
 	}
 
 	for _, tc := range tests {
@@ -629,6 +630,63 @@ func TestContainerBackCompat(t *testing.T) {
 			ctx := Context{Format: Format(fmt.Sprintf("{{ .%s }}", tc.field)), Output: buf}
 			assert.NilError(t, ContainerWrite(ctx, []container.Summary{ctrContext}))
 			assert.Check(t, is.Equal(strings.TrimSpace(buf.String()), tc.expected))
+		})
+	}
+}
+
+func TestContainerContextIP(t *testing.T) {
+	tests := []struct {
+		doc      string
+		networks map[string]*container.SummaryNetwork
+		expected string
+	}{
+		{
+			doc:      "no network",
+			networks: nil,
+			expected: "",
+		},
+		{
+			doc: "single network",
+			networks: map[string]*container.SummaryNetwork{
+				"bridge": {IPAddress: "172.17.0.2"},
+			},
+			expected: "172.17.0.2",
+		},
+		{
+			doc: "multiple networks",
+			networks: map[string]*container.SummaryNetwork{
+				"bridge": {IPAddress: "172.17.0.2"},
+				"net2":   {IPAddress: "192.168.1.2"},
+			},
+			expected: "172.17.0.2,192.168.1.2",
+		},
+		{
+			doc: "multiple networks unsorted",
+			networks: map[string]*container.SummaryNetwork{
+				"net2":   {IPAddress: "192.168.1.2"},
+				"bridge": {IPAddress: "172.17.0.2"},
+			},
+			expected: "172.17.0.2,192.168.1.2",
+		},
+		{
+			doc: "empty IP",
+			networks: map[string]*container.SummaryNetwork{
+				"bridge": {IPAddress: ""},
+			},
+			expected: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.doc, func(t *testing.T) {
+			ctx := &ContainerContext{
+				c: container.Summary{
+					NetworkSettings: &container.SummaryNetworkSettings{
+						Networks: tc.networks,
+					},
+				},
+			}
+			assert.Check(t, is.Equal(tc.expected, ctx.IP()))
 		})
 	}
 }

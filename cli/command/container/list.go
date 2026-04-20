@@ -25,6 +25,7 @@ type psOptions struct {
 	last        int
 	format      string
 	filter      opts.FilterOpt
+	showIP      bool
 }
 
 // newPsCommand creates a new cobra.Command for "docker container ps"
@@ -57,6 +58,7 @@ func newPsCommand(dockerCLI command.Cli) *cobra.Command {
 	flags.IntVarP(&options.last, "last", "n", -1, "Show n last created containers (includes all states)")
 	flags.StringVar(&options.format, "format", "", flagsHelper.FormatHelp)
 	flags.VarP(&options.filter, "filter", "f", "Filter output based on conditions provided")
+	flags.BoolVarP(&options.showIP, "ip", "i", false, "Show containers IP address")
 
 	return cmd
 }
@@ -134,7 +136,7 @@ func runPs(ctx context.Context, dockerCLI command.Cli, options *psOptions) error
 
 	containerCtx := formatter.Context{
 		Output: dockerCLI.Out(),
-		Format: formatter.NewContainerFormat(options.format, options.quiet, listOptions.Size),
+		Format: formatter.NewContainerFormat(options.format, options.quiet, listOptions.Size, options.showIP),
 		Trunc:  !options.noTrunc,
 	}
 	return formatter.ContainerWrite(containerCtx, res.Items)
